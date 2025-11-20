@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: dex-aggregator
+    env: node
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: REDIS_HOST
+        fromService:
+          name: redis
+          type: redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          name: redis
+          type: redis
+          property: port
+      - key: CACHE_TTL
+        value: 30
+      - key: WS_UPDATE_INTERVAL
+        value: 5000
+
+  - type: redis
+    name: redis
+    ipAllowList: []
+    plan: free

@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DEX Aggregator - WebSocket Demo</title>
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .status {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        
+        .status.connected {
+            background: #10b981;
+            color: white;
+        }
+        
+        .status.disconnected {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+        
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #5568d3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        .stat-label {
+            color: #666;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+        
+        .stat-value {
+            color: #333;
+            font-size: 24px;
+            font-weight: 700;
+        }
+        
+        .tokens {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        .token-grid {
+            display: grid;
+            gap: 15px;
+        }
+        
+        .token-card {
+            background: #f9fafb;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+            transition: transform 0.2s;
+        }
+        
+        .token-card:hover {
+            transform: translateX(5px);
+        }
+        
+        .token-card.updated {
+            animation: highlight 1s;
+        }
+        
+        @keyframes highlight {
+            0%, 100% { background: #f9fafb; }
+            50% { background: #fef3c7; }
+        }
+        
+        .token-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .token-name {
+            font-weight: 700;
+            font-size: 16px;
+            color: #333;
+        }
+        
+        .token-ticker {
+            background: #667eea;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        
+        .token-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            font-size: 13px;
+        }
+        
+        .token-stat {
+            color: #666;
+        }
+        
+        .token-stat strong {
+            color: #333;
+        }
+        
+        .positive {
+            color: #10b981;
+        }
+        
+        .negative {
+            color: #ef4444;
+        }
+        
+        .log {
+            background: #1f2937;
+            color: #10b981;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+        }
+        
+        .log-time {
+            color: #6b7280;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Real-time DEX Aggregator</h1>
+            <p>WebSocket Demo - Live Token Updates</p>
+            <div style="margin-top: 15px;">
+                <span class="status disconnected" id="status">Disconnected</span>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button id="connectBtn" onclick="connect()">Connect</button>
+            <button id="disconnectBtn" onclick="disconnect()" disabled>Disconnect</button>
+            <button onclick="subscribe()">Subscribe to Updates</button>
+            <button onclick="clearLogs()">Clear Logs</button>
+        </div>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-label">Total Tokens</div>
+                <div class="stat-value" id="totalTokens">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Updates Received</div>
+                <div class="stat-value" id="updatesCount">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Last Update</div>
+                <div class="stat-value" id="lastUpdate" style="font-size: 14px;">Never</div>
+            </div>
+        </div>
+        
+        <div class="tokens">
+            <h2 style="margin-bottom: 15px;">Live Tokens</h2>
+            <div class="token-grid" id="tokenGrid">
+                <p style="color: #666;">Connect and subscribe to see live token data...</p>
+            </div>
+        </div>
+        
+        <div class="log" id="log"></div>
+    </div>
+    
+    <script>
+        let socket = null;
+        let tokens = new Map();
+        let updateCount = 0;
+        
+        function log(message) {
+            const logEl = document.getElementById('log');
+            const time = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `<span class="log-time">[${time}]</span> ${message}`;
+            logEl.insertBefore(entry, logEl.firstChild);
+        }
+        
+        function connect() {
+            const url = window.location.origin;
+            socket = io(url);
+            
+            socket.on('connect', () => {
+                document.getElementById('status').textContent = 'Connected';
+                document.getElementById('status').className = 'status connected';
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+                log('Connected to WebSocket server');
+            });
+            
+            socket.on('disconnect', () => {
+                document.getElementById('status').textContent = 'Disconnected';
+                document.getElementById('status').className = 'status disconnected';
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+                log('Disconnected from WebSocket server');
+            });
+            
+            socket.on('initial_data', (data) => {
+                log(`Received initial data: ${data.data.length} tokens`);
+                tokens.clear();
+                data.data.forEach(token => {
+                    tokens.set(token.token_address, token);
+                });
+                renderTokens();
+            });
+            
+            socket.on('token_updates', (data) => {
+                updateCount++;
+                log(`Received ${data.updates.length} token updates`);
+                
+                data.updates.forEach(token => {
+                    tokens.set(token.token_address, token);
+                    
+                    // Highlight updated token
+                    setTimeout(() => {
+                        const card = document.querySelector(`[data-address="${token.token_address}"]`);
+                        if (card) {
+                            card.classList.add('updated');
+                            setTimeout(() => card.classList.remove('updated'), 1000);
+                        }
+                    }, 100);
+                });
+                
+                renderTokens();
+                updateStats();
+            });
+            
+            socket.on('error', (error) => {
+                log(`Error: ${error.message}`);
+            });
+        }
+        
+        function disconnect() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
+        }
+        
+        function subscribe() {
+            if (socket && socket.connected) {
+                socket.emit('subscribe', {});
+                log('Subscribed to token updates');
+            } else {
+                log('Not connected. Please connect first.');
+            }
+        }
+        
+        function renderTokens() {
+            const grid = document.getElementById('tokenGrid');
+            const tokenArray = Array.from(tokens.values())
+                .sort((a, b) => b.volume_sol - a.volume_sol)
+                .slice(0, 20);
+            
+            if (tokenArray.length === 0) {
+                grid.innerHTML = '<p style="color: #666;">No tokens yet...</p>';
+                return;
+            }
+            
+            grid.innerHTML = tokenArray.map(token => `
+                <div class="token-card" data-address="${token.token_address}">
+                    <div class="token-header">
+                        <div class="token-name">${token.token_name}</div>
+                        <div class="token-ticker">${token.token_ticker}</div>
+                    </div>
+                    <div class="token-stats">
+                        <div class="token-stat">
+                            <strong>Price:</strong> ${token.price_sol.toExponential(2)} SOL
+                        </div>
+                        <div class="token-stat">
+                            <strong>Volume:</strong> ${token.volume_sol.toFixed(2)} SOL
+                        </div>
+                        <div class="token-stat">
+                            <strong>Market Cap:</strong> ${token.market_cap_sol.toFixed(2)} SOL
+                        </div>
+                        <div class="token-stat">
+                            <strong>1h Change:</strong> 
+                            <span class="${token.price_1hr_change >= 0 ? 'positive' : 'negative'}">
+                                ${token.price_1hr_change >= 0 ? '+' : ''}${token.price_1hr_change.toFixed(2)}%
+                            </span>
+                        </div>
+                        <div class="token-stat">
+                            <strong>Liquidity:</strong> ${token.liquidity_sol.toFixed(2)} SOL
+                        </div>
+                        <div class="token-stat">
+                            <strong>Protocol:</strong> ${token.protocol}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            
+            updateStats();
+        }
+        
+        function updateStats() {
+            document.getElementById('totalTokens').textContent = tokens.size;
+            document.getElementById('updatesCount').textContent = updateCount;
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+        }
+        
+        function clearLogs() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        // Auto-connect on load
+        window.addEventListener('load', () => {
+            log('Page loaded. Click Connect to start.');
+        });
+    </script>
+</body>
+</html>
